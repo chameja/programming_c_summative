@@ -1,0 +1,13 @@
+==================================================
+            DOCUMENT ANALYSIS REPORT
+==================================================
+Generated             : 2026-11-26 22:45:07
+Processed by thread   : 3
+Input file            : samples/document3.txt
+Search keyword        : IoT (case-insensitive)
+Total lines processed : 4
+Keyword occurrences   : 0
+Matching lines        : 0
+Line numbers          : none
+Processing status     : Completed (keyword not found)
+==================================================

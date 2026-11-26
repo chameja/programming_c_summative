@@ -1,0 +1,11 @@
+2026-11-26 22:41:37 [INFO] Session started by maeja
+2026-11-26 22:41:37 [INFO] Viewed system information
+2026-11-26 22:41:38 [INFO] CPU check: usage=16% threshold=80%
+2026-11-26 22:41:38 [WARNING] Memory utilization 79% exceeds threshold 70%
+2026-11-26 22:41:38 [INFO] Memory check: used=24916MB/31395MB (79%) threshold=70%
+2026-11-26 22:41:38 [INFO] Disk check: threshold=85% warnings=0
+2026-11-26 22:41:38 [INFO] Viewed running processes
+2026-11-26 22:41:38 [INFO] Searched processes for 'bash' (16 match(es))
+2026-11-26 22:41:39 [ERROR] Refusing to terminate PID 1 (systemd): PID 1 is a core system process.
+2026-11-26 22:41:40 [INFO] Generated health report samples/health_report_20261126_224139.txt
+2026-11-26 22:41:40 [INFO] Session ended

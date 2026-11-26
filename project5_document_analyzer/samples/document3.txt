@@ -1,0 +1,4 @@
+This document is about project management.
+It covers planning, scheduling and risk assessment.
+Teams should hold regular stand-up meetings.
+Clear communication prevents misunderstandings.

@@ -1,0 +1,39 @@
+==================================================
+           SYSTEM HEALTH REPORT
+==================================================
+Generated : 2026-11-26 22:41:40 CAT
+Hostname  : maeja-HP-EliteBook-840-G6
+OS        : Ubuntu 26.04.1 LTS
+Kernel    : 7.0.0-43-generic
+Uptime    : up 3 days, 10 hours, 50 minutes
+
+---------------- CPU ----------------
+Cores          : 8
+Load average   : 2.06 1.83 1.61
+CPU usage      : 18%  (threshold 80%)
+STATUS         : OK
+
+Top 5 CPU processes:
+    PID USER     %CPU %MEM COMMAND
+ 991198 maeja    25.1  1.2 code
+ 803006 maeja    11.0  0.8 chrome
+ 996481 maeja    10.3  1.3 claude
+ 702437 maeja     5.4  0.3 python
+ 991313 maeja     3.6  1.1 code
+
+--------------- MEMORY --------------
+Total          : 31395 MB
+Used           : 24902 MB
+Available      : 6493 MB
+Utilization    : 79%  (threshold 70%)
+STATUS         : WARNING - above threshold
+
+---------------- DISK ---------------
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda2       468G   90G  355G  21% /
+/dev/sda1       1.1G  6.4M  1.1G   1% /boot/efi
+
+
+------------- PROCESSES -------------
+Running processes: 621
+==================================================

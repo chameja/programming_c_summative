@@ -1,0 +1,5 @@
+The Internet of Things (IoT) connects everyday devices to the internet.
+IoT sensors collect temperature, humidity and motion data.
+Many smart homes rely on iot hubs to coordinate lights and locks.
+Security remains a major concern for connected devices.
+Edge computing reduces latency for IoT applications; IoT gateways filter data locally.

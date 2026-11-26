@@ -1,0 +1,15 @@
+S|1001|Amina|Uwase|Software Engineering|2|3
+C|CS201|Data Structures|78.00|100.00
+C|CS202|Operating Systems|65.00|100.00
+C|MA201|Discrete Mathematics|41.00|60.00
+S|1002|Kwame|Mensah|Entrepreneurship|1|2
+C|EN101|Business Fundamentals|35.00|100.00
+C|MA101|Calculus I|22.00|50.00
+S|1003|Lindiwe|Dlamini|Software Engineering|3|3
+C|CS201|Data Structures|91.00|100.00
+C|CS301|Computer Networks|84.00|100.00
+C|CS302|Machine Learning|88.00|100.00
+S|1004|Tunde|Okafor|Global Challenges|2|2
+C|GC201|Leadership|55.00|100.00
+C|MA201|Discrete Mathematics|30.00|60.00
+S|1005|Grace|Achieng|Software Engineering|1|0

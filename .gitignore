@@ -1,0 +1,12 @@
+# Build outputs
+*.o
+project3_student_records/student_records
+project4_sales/sales_system
+project5_document_analyzer/document_analyzer
+
+# Temp files from atomic saves
+*.tmp
+
+# Runtime output from the monitor (samples/ is kept)
+project2_system_monitor/logs/
+project2_system_monitor/reports/
