@@ -1,9 +1,4 @@
-/*
- * main.c - menu-driven interface for the Sales Transaction Processing
- *          and Analysis System.
- *
- * Build: make        Run: ./sales_system [datafile]
- */
+/* main.c - menu and input for the sales system */
 #include "sales.h"
 
 #include <float.h>
@@ -12,9 +7,7 @@
 #include <string.h>
 #include <time.h>
 
-/* ======================================================================
- * Input helpers (all input is read as lines and validated)
- * ==================================================================== */
+/* ---- Input helpers ---- */
 
 static int read_line(const char *prompt, char *buf, size_t size) {
     if (prompt) printf("%s", prompt);
@@ -68,7 +61,7 @@ static void read_text(const char *prompt, char *buf, size_t size) {
     }
 }
 
-/* Read a date; an empty line means today. */
+/* Ask for a date. Enter = today. */
 static void read_date(const char *prompt, char *buf, size_t size) {
     for (;;) {
         require_input(read_line(prompt, buf, size));
@@ -88,7 +81,7 @@ static int confirm(const char *prompt) {
     return buf[0] == 'y' || buf[0] == 'Y';
 }
 
-/* Fill product, quantity, price and date. */
+/* Ask for transaction details */
 static void prompt_details(Transaction *t) {
     read_text("Product name: ", t->product, sizeof t->product);
     t->quantity = read_int("Quantity sold (1-1000000): ", 1, 1000000);
@@ -96,9 +89,7 @@ static void prompt_details(Transaction *t) {
     read_date("Transaction date YYYY-MM-DD [Enter = today]: ", t->date, sizeof t->date);
 }
 
-/* ======================================================================
- * Menu actions
- * ==================================================================== */
+/* ---- Menu actions ---- */
 
 static void action_add(TransactionList *list) {
     Transaction t = {0};
@@ -141,7 +132,7 @@ static void action_delete(TransactionList *list) {
     printf("Transaction %d deleted.\n", id);
 }
 
-/* Menu of sales operations, each stored as a function pointer. */
+/* Sales operations menu (function pointers) */
 static void action_process(const TransactionList *list) {
     static const struct { const char *label; SalesOperation fn; } ops[] = {
         { "Calculate total revenue",            op_total_revenue },
@@ -155,12 +146,12 @@ static void action_process(const TransactionList *list) {
     for (int i = 0; i < n; i++) printf(" %d. %s\n", i + 1, ops[i].label);
     int choice = read_int("Choice: ", 1, n);
 
-    SalesOperation selected = ops[choice - 1].fn;   /* chosen at runtime */
+    SalesOperation selected = ops[choice - 1].fn;
     printf("[function pointer -> %s]\n", ops[choice - 1].label);
     process_sales(list, selected);
 }
 
-/* Prints a header once, then rows: used as the visitor callback. */
+/* Callback that prints each match */
 static int g_headerPrinted;
 static void visit_print(const Transaction *t) {
     if (!g_headerPrinted) { print_header(); g_headerPrinted = 1; }
@@ -212,7 +203,7 @@ static void action_search(const TransactionList *list) {
 
     if (choice == 1) {
         int id = read_int("Transaction ID: ", 1, 99999999);
-        int idx = find_index_by_id(list, id);       /* manual linear search */
+        int idx = find_index_by_id(list, id);
         if (idx < 0) { printf("No transaction with ID %d.\n", id); return; }
         print_header();
         print_transaction(&list->items[idx]);
@@ -259,7 +250,7 @@ static void action_save(const TransactionList *list, const char *path) {
     else printf("Error: %s.\n", status_message(st));
 }
 
-/* Reload from disk, replacing unsaved in-memory data after confirmation. */
+/* Reload transactions from the file */
 static void action_load(TransactionList *list, const char *path) {
     if (list->count > 0 && !confirm("Discard current in-memory transactions and reload? (y/N): ")) {
         printf("Load cancelled.\n");
@@ -279,9 +270,7 @@ static void action_load(TransactionList *list, const char *path) {
     printf("Loaded %d transaction(s) from '%s'.\n", list->count, path);
 }
 
-/* ======================================================================
- * Main
- * ==================================================================== */
+/* ---- Main ---- */
 
 static void print_menu(void) {
     printf("\n===== SALES TRANSACTION MANAGEMENT SYSTEM =====\n");

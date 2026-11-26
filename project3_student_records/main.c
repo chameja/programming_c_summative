@@ -1,22 +1,13 @@
-/*
- * main.c - menu-driven interface and input validation for the
- *          Student Academic Records and Performance Analytics System.
- *
- * Build: make        Run: ./student_records [datafile]
- */
+/* main.c - menu and input for the student records system */
 #include "student.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* ======================================================================
- * Input validation helpers
- * ==================================================================== */
+/* ---- Input helpers ---- */
 
-/* Read one line into buf (without newline). Returns 0 on EOF. Any input
- * longer than the buffer is discarded so it cannot spill into the next
- * prompt. */
+/* Read one line. Returns 0 at end of input. */
 static int read_line(const char *prompt, char *buf, size_t size) {
     if (prompt) printf("%s", prompt);
     fflush(stdout);
@@ -30,7 +21,7 @@ static int read_line(const char *prompt, char *buf, size_t size) {
     return 1;
 }
 
-/* Exit cleanly if stdin closes while we are waiting for input. */
+/* Exit if input ends */
 static void require_input(int ok) {
     if (!ok) {
         printf("\nEnd of input - exiting.\n");
@@ -38,7 +29,7 @@ static void require_input(int ok) {
     }
 }
 
-/* Prompt until a whole number in [min, max] is entered. */
+/* Ask until a whole number in range is entered */
 static int read_int(const char *prompt, int min, int max) {
     char buf[64];
     for (;;) {
@@ -51,7 +42,7 @@ static int read_int(const char *prompt, int min, int max) {
     }
 }
 
-/* Prompt until a number in [min, max] is entered. */
+/* Ask until a number in range is entered */
 static double read_double(const char *prompt, double min, double max) {
     char buf[64];
     for (;;) {
@@ -64,8 +55,8 @@ static double read_double(const char *prompt, double min, double max) {
     }
 }
 
-/* Prompt until non-empty text without '|' is entered. If allowEmpty is
- * set, an empty line returns 0 so the caller can keep the old value. */
+/* Ask until valid text is entered.
+ * If allowEmpty is set, Enter returns 0 (keep old value). */
 static int read_text(const char *prompt, char *buf, size_t size, int allowEmpty) {
     for (;;) {
         require_input(read_line(prompt, buf, size));
@@ -81,7 +72,7 @@ static int confirm(const char *prompt) {
     return buf[0] == 'y' || buf[0] == 'Y';
 }
 
-/* Ask for an ID and return the matching student, or NULL with a message. */
+/* Ask for an ID and return that student, or NULL */
 static Student *prompt_existing_student(StudentList *list) {
     if (list->count == 0) {
         printf("No students registered.\n");
@@ -93,7 +84,7 @@ static Student *prompt_existing_student(StudentList *list) {
     return s;
 }
 
-/* Fill a Course from user input. */
+/* Ask for course details */
 static void prompt_course(Course *c, const Student *owner) {
     for (;;) {
         read_text("Course code: ", c->code, sizeof c->code, 0);
@@ -108,9 +99,7 @@ static void prompt_course(Course *c, const Student *owner) {
     c->marks = read_double("Marks obtained: ", 0, c->maxMarks);
 }
 
-/* ======================================================================
- * Menu actions
- * ==================================================================== */
+/* ---- Menu actions ---- */
 
 static void action_register(StudentList *list) {
     Student s = {0};
@@ -260,7 +249,7 @@ static void action_sort(StudentList *list) {
         printf("Need at least two students to sort.\n");
         return;
     }
-    /* Table of function pointers selected at runtime. */
+    /* Sort options (function pointers) */
     static const struct { const char *label; StudentCompare cmp; } options[] = {
         { "Student ID",              cmp_by_id },
         { "Name (alphabetical)",     cmp_by_name },
@@ -283,9 +272,7 @@ static void action_save(const StudentList *list, const char *path) {
     else printf("Error: records were not saved (%s).\n", status_message(st));
 }
 
-/* ======================================================================
- * Main menu
- * ==================================================================== */
+/* ---- Main menu ---- */
 
 static void print_menu(void) {
     printf("\n===== STUDENT ACADEMIC RECORDS SYSTEM =====\n");

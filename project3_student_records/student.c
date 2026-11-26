@@ -1,7 +1,4 @@
-/*
- * student.c - core logic: memory management, CRUD, search, sort,
- *             analytics and file persistence.
- */
+/* student.c - student records logic */
 #include "student.h"
 
 #include <ctype.h>
@@ -10,12 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ======================================================================
- * Utility helpers
- * ==================================================================== */
+/* ---- Helpers ---- */
 
-/* Copy src into dst (size bytes), always NUL-terminating and truncating
- * safely if src is too long. */
+/* Safe string copy */
 void copy_text(char *dst, size_t size, const char *src) {
     size_t len = strlen(src);
     if (len >= size) len = size - 1;
@@ -23,7 +17,7 @@ void copy_text(char *dst, size_t size, const char *src) {
     dst[len] = '\0';
 }
 
-/* Case-insensitive string comparison (portable replacement for strcasecmp). */
+/* Compare strings, ignoring case */
 int str_icmp(const char *a, const char *b) {
     while (*a && *b) {
         int ca = tolower((unsigned char)*a), cb = tolower((unsigned char)*b);
@@ -33,7 +27,7 @@ int str_icmp(const char *a, const char *b) {
     return tolower((unsigned char)*a) - tolower((unsigned char)*b);
 }
 
-/* Returns 1 if needle occurs in haystack, ignoring case. */
+/* 1 if needle is inside haystack, ignoring case */
 int str_icontains(const char *haystack, const char *needle) {
     size_t n = strlen(needle);
     if (n == 0) return 1;
@@ -47,8 +41,7 @@ int str_icontains(const char *haystack, const char *needle) {
     return 0;
 }
 
-/* Text is valid if non-empty, not only spaces and free of the file
- * delimiter '|' (which would corrupt the save file). */
+/* Text must not be blank or contain '|' */
 int is_valid_text(const char *s) {
     int hasVisible = 0;
     for (; *s; s++) {
@@ -70,9 +63,7 @@ const char *status_message(Status s) {
     return "Unknown error";
 }
 
-/* ======================================================================
- * List lifetime
- * ==================================================================== */
+/* ---- List ---- */
 
 void list_init(StudentList *list) {
     list->items = NULL;
@@ -80,7 +71,7 @@ void list_init(StudentList *list) {
     list->capacity = 0;
 }
 
-/* Free every student's course array, then the student array itself. */
+/* Free all memory */
 void list_free(StudentList *list) {
     for (int i = 0; i < list->count; i++) {
         free(list->items[i].courses);
@@ -90,7 +81,7 @@ void list_free(StudentList *list) {
     list_init(list);
 }
 
-/* Grow the student array (doubling) so at least one more record fits. */
+/* Make room for one more student */
 static Status list_reserve_one(StudentList *list) {
     if (list->count < list->capacity) return OK;
 
@@ -100,14 +91,14 @@ static Status list_reserve_one(StudentList *list) {
         tmp = malloc((size_t)newCap * sizeof *tmp);
     else
         tmp = realloc(list->items, (size_t)newCap * sizeof *tmp);
-    if (tmp == NULL) return ERR_MEMORY;     /* old block is still valid */
+    if (tmp == NULL) return ERR_MEMORY;
 
     list->items = tmp;
     list->capacity = newCap;
     return OK;
 }
 
-/* Shrink the array after deletions so memory follows the record count. */
+/* Shrink the array after deleting */
 static void list_shrink(StudentList *list) {
     if (list->count == 0) {
         free(list->items);
@@ -118,16 +109,14 @@ static void list_shrink(StudentList *list) {
     if (list->count <= list->capacity / 4) {
         int newCap = list->capacity / 2;
         Student *tmp = realloc(list->items, (size_t)newCap * sizeof *tmp);
-        if (tmp != NULL) {                 /* on failure keep the larger block */
+        if (tmp != NULL) {
             list->items = tmp;
             list->capacity = newCap;
         }
     }
 }
 
-/* ======================================================================
- * Student CRUD
- * ==================================================================== */
+/* ---- Student CRUD ---- */
 
 int student_index_by_id(const StudentList *list, int id) {
     return search_by_id(list, id);
@@ -138,7 +127,7 @@ Student *student_find_by_id(StudentList *list, int id) {
     return idx >= 0 ? &list->items[idx] : NULL;
 }
 
-/* Copy src into the list. Courses (if any) are deep-copied. */
+/* Add a student */
 Status student_register(StudentList *list, const Student *src) {
     if (src->id <= 0 || src->year < 1 || src->year > 7 ||
         !is_valid_text(src->firstName) || !is_valid_text(src->lastName) ||
@@ -166,7 +155,7 @@ Status student_register(StudentList *list, const Student *src) {
     return OK;
 }
 
-/* Remove a student, closing the gap and shrinking the array. */
+/* Delete a student */
 Status student_delete(StudentList *list, int id) {
     int idx = search_by_id(list, id);
     if (idx < 0) return ERR_NOT_FOUND;
@@ -179,9 +168,7 @@ Status student_delete(StudentList *list, int id) {
     return OK;
 }
 
-/* ======================================================================
- * Course records
- * ==================================================================== */
+/* ---- Course records ---- */
 
 int course_is_valid(const Course *c) {
     return is_valid_text(c->code) && is_valid_text(c->name) &&
@@ -195,7 +182,7 @@ Course *course_find(Student *s, const char *code) {
     return NULL;
 }
 
-/* Append a course, growing the student's course array by one. */
+/* Add a course */
 Status course_add(Student *s, const Course *c) {
     if (!course_is_valid(c)) return ERR_INVALID;
     if (course_find(s, c->code) != NULL) return ERR_DUPLICATE;
@@ -218,9 +205,7 @@ Status course_update_marks(Student *s, const char *code, double marks) {
     return OK;
 }
 
-/* ======================================================================
- * Calculations
- * ==================================================================== */
+/* ---- Calculations ---- */
 
 double course_percent(const Course *c) {
     return c->maxMarks > 0 ? (c->marks / c->maxMarks) * 100.0 : 0.0;
@@ -230,9 +215,8 @@ int course_passed(const Course *c) {
     return course_percent(c) >= PASS_PERCENT;
 }
 
-/* Overall average = total marks obtained / total maximum marks * 100.
- * Returns 0 (and leaves *out untouched) when the student has no courses,
- * which avoids a division by zero. */
+/* Average = total marks / total max marks * 100.
+ * Returns 0 if there are no courses. */
 int student_average(const Student *s, double *out) {
     double obtained = 0, maximum = 0;
     for (int i = 0; i < s->numCourses; i++) {
@@ -244,9 +228,7 @@ int student_average(const Student *s, double *out) {
     return 1;
 }
 
-/* ======================================================================
- * Display
- * ==================================================================== */
+/* ---- Display ---- */
 
 void display_student_row_header(void) {
     printf("%-8s %-15s %-15s %-25s %-4s %-7s %-8s\n",
@@ -304,9 +286,7 @@ void display_performance(const Student *s) {
     printf("Overall result  : %s\n", avg >= PASS_PERCENT ? "PASS" : "FAIL");
 }
 
-/* ======================================================================
- * Manual searching (linear search)
- * ==================================================================== */
+/* ---- Search ---- */
 
 int search_by_id(const StudentList *list, int id) {
     for (int i = 0; i < list->count; i++)
@@ -314,7 +294,7 @@ int search_by_id(const StudentList *list, int id) {
     return -1;
 }
 
-/* Collect indices of students whose first or last name contains `name`. */
+/* Find students by first or last name */
 int search_by_name(const StudentList *list, const char *name, int *matches, int maxMatches) {
     int found = 0;
     for (int i = 0; i < list->count && found < maxMatches; i++) {
@@ -333,9 +313,7 @@ int search_by_programme(const StudentList *list, const char *programme, int *mat
     return found;
 }
 
-/* ======================================================================
- * Manual sorting (insertion sort, stable, driven by a comparator)
- * ==================================================================== */
+/* ---- Sort (insertion sort) ---- */
 
 int cmp_by_id(const Student *a, const Student *b) {
     return (a->id > b->id) - (a->id < b->id);
@@ -346,7 +324,7 @@ int cmp_by_name(const Student *a, const Student *b) {
     return r != 0 ? r : str_icmp(a->firstName, b->firstName);
 }
 
-/* Students without courses sort before everyone else. */
+/* Students with no courses come first */
 int cmp_by_average(const Student *a, const Student *b) {
     double av = -1, bv = -1;
     student_average(a, &av);
@@ -374,18 +352,16 @@ void sort_students(StudentList *list, StudentCompare cmp, int descending) {
     }
 }
 
-/* ======================================================================
- * Academic performance report
- * ==================================================================== */
+/* ---- Report ---- */
 
-/* Aggregate used for per-course and per-programme statistics. */
+/* Running total for one course or programme */
 typedef struct {
     char   key[COURSE_NAME_LEN + CODE_LEN + 4];
     double sumPercent;
     int    count;
 } Tally;
 
-/* Find or append `key` in a dynamic tally array. Returns NULL on OOM. */
+/* Find or add a tally. Returns NULL if out of memory. */
 static Tally *tally_get(Tally **arr, int *n, const char *key) {
     for (int i = 0; i < *n; i++)
         if (str_icmp((*arr)[i].key, key) == 0) return &(*arr)[i];
@@ -474,16 +450,13 @@ void generate_report(const StudentList *list) {
     free(programmes);
 }
 
-/* ======================================================================
- * File persistence
- *
- * Text format, one record per line, '|' separated:
- *   S|id|first|last|programme|year|numCourses
- *   C|code|name|marks|maxMarks      (numCourses lines follow each S line)
- * ==================================================================== */
+/* ---- Files ----
+ * S|id|first|last|programme|year|numCourses
+ * C|code|name|marks|maxMarks
+ */
 
 Status save_records(const StudentList *list, const char *path) {
-    /* Write to a temp file first so a failure never destroys old data. */
+    /* Write a temp file first, then rename it */
     char tmpPath[512];
     snprintf(tmpPath, sizeof tmpPath, "%s.tmp", path);
 
@@ -514,7 +487,7 @@ Status save_records(const StudentList *list, const char *path) {
     return OK;
 }
 
-/* Copy the next '|' separated field from *cursor into dst. */
+/* Read the next field */
 static int next_field(char **cursor, char *dst, size_t size) {
     if (*cursor == NULL) return 0;
     char *sep = strchr(*cursor, '|');
@@ -526,8 +499,7 @@ static int next_field(char **cursor, char *dst, size_t size) {
     return 1;
 }
 
-/* Load records, rebuilding every dynamic array. A missing file is not an
- * error (first run). Malformed lines are reported and skipped. */
+/* Load records. Bad lines are skipped. */
 Status load_records(StudentList *list, const char *path) {
     FILE *fp = fopen(path, "r");
     if (fp == NULL) {
@@ -538,7 +510,7 @@ Status load_records(StudentList *list, const char *path) {
 
     char line[512];
     int lineNo = 0, skipped = 0;
-    Student *current = NULL;        /* student that subsequent C lines belong to */
+    Student *current = NULL;        /* student the next courses belong to */
 
     while (fgets(line, sizeof line, fp)) {
         lineNo++;

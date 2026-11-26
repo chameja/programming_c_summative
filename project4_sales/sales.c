@@ -1,7 +1,4 @@
-/*
- * sales.c - transaction storage, processing operations, callbacks,
- *           sorting, reporting and file persistence.
- */
+/* sales.c - sales transaction logic */
 #include "sales.h"
 
 #include <ctype.h>
@@ -11,9 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ======================================================================
- * Helpers
- * ==================================================================== */
+/* ---- Helpers ---- */
 
 void copy_text(char *dst, size_t size, const char *src) {
     size_t len = strlen(src);
@@ -44,7 +39,7 @@ int str_icontains(const char *haystack, const char *needle) {
     return 0;
 }
 
-/* Non-empty, not only whitespace, and free of the '|' file delimiter. */
+/* Text must not be blank or contain '|' */
 int is_valid_text(const char *s) {
     int visible = 0;
     for (; *s; s++) {
@@ -54,7 +49,7 @@ int is_valid_text(const char *s) {
     return visible;
 }
 
-/* Strict YYYY-MM-DD check including month lengths and leap years. */
+/* Check a YYYY-MM-DD date (handles leap years) */
 int is_valid_date(const char *d) {
     if (strlen(d) != 10 || d[4] != '-' || d[7] != '-') return 0;
     for (int i = 0; i < 10; i++)
@@ -81,9 +76,7 @@ const char *status_message(Status s) {
     return "Unknown error";
 }
 
-/* ======================================================================
- * List management
- * ==================================================================== */
+/* ---- List ---- */
 
 void list_init(TransactionList *list) {
     list->items = NULL;
@@ -96,7 +89,7 @@ void list_free(TransactionList *list) {
     list_init(list);
 }
 
-/* First call allocates with malloc(); later growth doubles via realloc(). */
+/* Make room for one more (malloc first, then realloc) */
 static Status ensure_capacity(TransactionList *list) {
     if (list->count < list->capacity) return OK;
 
@@ -108,15 +101,13 @@ static Status ensure_capacity(TransactionList *list) {
     }
     int newCap = list->capacity * 2;
     Transaction *tmp = realloc(list->items, (size_t)newCap * sizeof *tmp);
-    if (tmp == NULL) return ERR_MEMORY;       /* original block untouched */
+    if (tmp == NULL) return ERR_MEMORY;
     list->items = tmp;
     list->capacity = newCap;
     return OK;
 }
 
-/* ======================================================================
- * CRUD
- * ==================================================================== */
+/* ---- CRUD ---- */
 
 int find_index_by_id(const TransactionList *list, int id) {
     for (int i = 0; i < list->count; i++)
@@ -131,7 +122,7 @@ Status transaction_validate(const Transaction *t) {
     return OK;
 }
 
-/* Copies t into the list; the total is always recomputed. */
+/* Add a transaction */
 Status transaction_add(TransactionList *list, const Transaction *t) {
     Status st = transaction_validate(t);
     if (st != OK) return st;
@@ -145,7 +136,7 @@ Status transaction_add(TransactionList *list, const Transaction *t) {
     return OK;
 }
 
-/* Replace the data of transaction `id` (the ID itself is kept). */
+/* Update a transaction (ID stays the same) */
 Status transaction_update(TransactionList *list, int id, const Transaction *updated) {
     int idx = find_index_by_id(list, id);
     if (idx < 0) return ERR_NOT_FOUND;
@@ -167,9 +158,7 @@ Status transaction_delete(TransactionList *list, int id) {
     return OK;
 }
 
-/* ======================================================================
- * Calculations
- * ==================================================================== */
+/* ---- Calculations ---- */
 
 double calc_total_revenue(const TransactionList *list) {
     double sum = 0;
@@ -210,9 +199,7 @@ double calc_product_revenue(const TransactionList *list, const char *product) {
     return sum;
 }
 
-/* ======================================================================
- * Operations invoked through function pointers
- * ==================================================================== */
+/* ---- Sales operations ---- */
 
 void op_total_revenue(const TransactionList *list) {
     printf("Total revenue: %.2f\n", calc_total_revenue(list));
@@ -240,8 +227,7 @@ void op_total_units(const TransactionList *list) {
     printf("Total units sold: %ld\n", calc_total_units(list));
 }
 
-/* Executes whichever operation the caller selected. All operations need at
- * least one transaction, so the empty case is handled once here. */
+/* Run the chosen operation through its function pointer */
 void process_sales(const TransactionList *list, SalesOperation op) {
     if (op == NULL) return;
     if (list->count == 0) {
@@ -251,12 +237,9 @@ void process_sales(const TransactionList *list, SalesOperation op) {
     op(list);
 }
 
-/* ======================================================================
- * Callback-driven filtering and counting
- * ==================================================================== */
+/* ---- Filter and count (callbacks) ---- */
 
-/* Calls `visit` for every transaction accepted by `pred`.
- * Returns the number of matches. `visit` may be NULL to just count. */
+/* Call visit() on each match. Returns the number of matches. */
 int filter_transactions(const TransactionList *list, TransactionPredicate pred,
                         const void *ctx, TransactionVisitor visit) {
     int matches = 0;
@@ -290,9 +273,7 @@ int pred_quantity_at_least(const Transaction *t, const void *ctx) {
     return t->quantity >= *(const int *)ctx;
 }
 
-/* ======================================================================
- * Sorting: insertion sort using a comparator callback
- * ==================================================================== */
+/* ---- Sort (insertion sort) ---- */
 
 int cmp_by_id(const Transaction *a, const Transaction *b) {
     return (a->id > b->id) - (a->id < b->id);
@@ -322,9 +303,7 @@ void sort_transactions(TransactionList *list, TransactionCompare cmp, int descen
     }
 }
 
-/* ======================================================================
- * Display and reports
- * ==================================================================== */
+/* ---- Display and report ---- */
 
 void print_header(void) {
     printf("%-6s %-22s %8s %11s %12s %-10s\n", "ID", "Product", "Qty", "Unit price", "Total", "Date");
@@ -374,11 +353,7 @@ void generate_report(const TransactionList *list, const char *product) {
     printf("==============================================\n");
 }
 
-/* ======================================================================
- * File persistence: one transaction per line
- *   id|product|quantity|unitPrice|date
- * The total is recomputed on load so the file cannot make it inconsistent.
- * ==================================================================== */
+/* ---- Files: id|product|quantity|unitPrice|date ---- */
 
 Status save_transactions(const TransactionList *list, const char *path) {
     char tmpPath[512];
@@ -402,8 +377,7 @@ Status save_transactions(const TransactionList *list, const char *path) {
     return OK;
 }
 
-/* Loads into `list` (which should be empty). A missing file returns
- * ERR_NOT_FOUND; malformed lines are reported and skipped. */
+/* Load transactions. Bad lines are skipped. */
 Status load_transactions(TransactionList *list, const char *path) {
     FILE *fp = fopen(path, "r");
     if (fp == NULL) {

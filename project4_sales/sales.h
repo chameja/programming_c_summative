@@ -1,27 +1,21 @@
-/*
- * sales.h - Sales Transaction Processing and Analysis System
- *
- * Demonstrates function pointers (runtime-selected sales operations) and
- * callback functions (predicates and comparators passed into generic
- * filter, count and sort routines).
- */
+/* sales.h - Sales transaction system */
 #ifndef SALES_H
 #define SALES_H
 
 #include <stddef.h>
 
 #define PRODUCT_LEN      50
-#define DATE_LEN         11          /* YYYY-MM-DD + NUL */
+#define DATE_LEN         11          /* YYYY-MM-DD */
 #define INITIAL_CAPACITY 4
 #define DEFAULT_DATA_FILE "transactions.txt"
 
 typedef struct {
-    int    id;                       /* unique, positive */
+    int    id;                       /* unique */
     char   product[PRODUCT_LEN];
-    int    quantity;                 /* > 0 */
-    double unitPrice;                /* > 0 */
+    int    quantity;
+    double unitPrice;
     double total;                    /* quantity * unitPrice */
-    char   date[DATE_LEN];           /* YYYY-MM-DD */
+    char   date[DATE_LEN];
 } Transaction;
 
 typedef struct {
@@ -32,22 +26,21 @@ typedef struct {
 
 typedef enum { OK = 0, ERR_MEMORY, ERR_DUPLICATE, ERR_NOT_FOUND, ERR_INVALID, ERR_FILE, ERR_EMPTY } Status;
 
-/* ---- Function pointer / callback types ---- */
+/* ---- Function pointer types ---- */
 
-/* A sales-processing operation selected at runtime from a menu table. */
+/* A sales operation picked from the menu */
 typedef void (*SalesOperation)(const TransactionList *list);
 
-/* Callback deciding whether a transaction matches; ctx carries the
- * user-supplied criterion (amount, product name, ...). */
+/* Returns 1 if a transaction matches. ctx holds the value to match. */
 typedef int (*TransactionPredicate)(const Transaction *t, const void *ctx);
 
-/* Callback invoked for each transaction a filter accepts. */
+/* Called for each matching transaction */
 typedef void (*TransactionVisitor)(const Transaction *t);
 
-/* Callback comparing two transactions for sorting (<0, 0, >0). */
+/* Compares two transactions for sorting */
 typedef int (*TransactionCompare)(const Transaction *a, const Transaction *b);
 
-/* ---- list management ---- */
+/* ---- list ---- */
 void        list_init(TransactionList *list);
 void        list_free(TransactionList *list);
 const char *status_message(Status s);
@@ -59,7 +52,7 @@ Status transaction_update(TransactionList *list, int id, const Transaction *upda
 Status transaction_delete(TransactionList *list, int id);
 int    find_index_by_id(const TransactionList *list, int id);
 
-/* ---- calculations (used by operations and reports) ---- */
+/* ---- calculations ---- */
 double calc_total_revenue(const TransactionList *list);
 double calc_average_value(const TransactionList *list);      /* 0 if empty */
 const Transaction *find_highest(const TransactionList *list); /* NULL if empty */
@@ -67,7 +60,7 @@ const Transaction *find_lowest(const TransactionList *list);
 long   calc_total_units(const TransactionList *list);
 double calc_product_revenue(const TransactionList *list, const char *product);
 
-/* ---- operations executed through function pointers ---- */
+/* ---- sales operations ---- */
 void op_total_revenue(const TransactionList *list);
 void op_average_value(const TransactionList *list);
 void op_highest(const TransactionList *list);
@@ -75,7 +68,7 @@ void op_lowest(const TransactionList *list);
 void op_total_units(const TransactionList *list);
 void process_sales(const TransactionList *list, SalesOperation op);
 
-/* ---- callback-driven processing ---- */
+/* ---- callbacks ---- */
 int  filter_transactions(const TransactionList *list, TransactionPredicate pred,
                          const void *ctx, TransactionVisitor visit);
 int  count_transactions(const TransactionList *list, TransactionPredicate pred, const void *ctx);
@@ -84,7 +77,7 @@ int  pred_amount_between(const Transaction *t, const void *ctx);  /* ctx: double
 int  pred_product_matches(const Transaction *t, const void *ctx); /* ctx: char* */
 int  pred_quantity_at_least(const Transaction *t, const void *ctx); /* ctx: int* */
 
-/* ---- sorting (manual insertion sort, comparator callback) ---- */
+/* ---- sort ---- */
 void sort_transactions(TransactionList *list, TransactionCompare cmp, int descending);
 int  cmp_by_id(const Transaction *a, const Transaction *b);
 int  cmp_by_product(const Transaction *a, const Transaction *b);
@@ -96,7 +89,7 @@ void print_transaction(const Transaction *t);
 void display_all(const TransactionList *list);
 void generate_report(const TransactionList *list, const char *product);
 
-/* ---- persistence ---- */
+/* ---- files ---- */
 Status save_transactions(const TransactionList *list, const char *path);
 Status load_transactions(TransactionList *list, const char *path);
 

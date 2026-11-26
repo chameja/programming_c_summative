@@ -1,11 +1,7 @@
 /*
- * document_analyzer.c - Multi-threaded Document Search and Analysis System
- *
- * Each input file is processed by its own POSIX thread. A thread counts
- * the file's lines, finds every case-insensitive occurrence of the keyword,
- * records the matching line numbers and writes its own report file
- * (<name>_report.txt). Threads share no mutable data - every thread owns
- * one ThreadTask - so no mutexes are needed.
+ * document_analyzer.c - Multi-threaded document search
+ * One thread per file. Each thread writes its own report.
+ * Threads share no data, so no mutex is needed.
  *
  * Usage: ./document_analyzer "keyword" file1.txt [file2.txt ...]
  */
@@ -24,15 +20,15 @@
 
 typedef enum {
     STATUS_PENDING,
-    STATUS_COMPLETED,          /* processed, keyword found          */
-    STATUS_NO_MATCH,           /* processed, keyword not found      */
-    STATUS_INPUT_ERROR,        /* input could not be opened/read    */
-    STATUS_REPORT_ERROR,       /* analysis ok, report write failed  */
+    STATUS_COMPLETED,          /* keyword found */
+    STATUS_NO_MATCH,           /* keyword not found */
+    STATUS_INPUT_ERROR,        /* cannot read input */
+    STATUS_REPORT_ERROR,       /* cannot write report */
     STATUS_MEMORY_ERROR,
-    STATUS_THREAD_ERROR        /* pthread_create() failed           */
+    STATUS_THREAD_ERROR        /* thread not created */
 } TaskStatus;
 
-/* Everything one thread needs (input) and produces (output). */
+/* Data for one thread */
 typedef struct {
     /* input */
     int         threadNum;
@@ -44,22 +40,20 @@ typedef struct {
     long        totalLines;
     long        occurrences;
     long        matchingLines;
-    long       *matchLineNumbers;   /* dynamic array of line numbers */
+    long       *matchLineNumbers;   /* dynamic array */
     size_t      matchCount;
     size_t      matchCapacity;
 
     /* state */
     pthread_t   tid;
-    int         created;            /* 1 if pthread_create succeeded */
+    int         created;            /* 1 if thread started */
     TaskStatus  status;
     char        error[ERROR_LEN];
 } ThreadTask;
 
-/* ====================================================================
- * Keyword searching
- * ================================================================== */
+/* ---- Search ---- */
 
-/* Count non-overlapping, case-insensitive occurrences of keyword in line. */
+/* Count keyword matches in a line (ignores case) */
 static long count_occurrences(const char *line, const char *keyword, size_t keyLen) {
     long count = 0;
     const char *p = line;
@@ -78,7 +72,7 @@ static long count_occurrences(const char *line, const char *keyword, size_t keyL
     return count;
 }
 
-/* Append a line number to the task's match list. Returns 0 on OOM. */
+/* Save a matching line number. Returns 0 if out of memory. */
 static int record_match_line(ThreadTask *task, long lineNo) {
     if (task->matchCount == task->matchCapacity) {
         size_t newCap = task->matchCapacity ? task->matchCapacity * 2 : 16;
@@ -91,8 +85,7 @@ static int record_match_line(ThreadTask *task, long lineNo) {
     return 1;
 }
 
-/* Scan the whole input file and fill in the task's statistics.
- * Returns the resulting status. */
+/* Read the file and count lines and matches */
 static TaskStatus analyze_file(ThreadTask *task) {
     FILE *fp = fopen(task->inputFile, "r");
     if (fp == NULL) {
@@ -132,9 +125,7 @@ static TaskStatus analyze_file(ThreadTask *task) {
     return result;
 }
 
-/* ====================================================================
- * Reporting
- * ================================================================== */
+/* ---- Report ---- */
 
 static const char *status_text(TaskStatus s) {
     switch (s) {
@@ -149,7 +140,7 @@ static const char *status_text(TaskStatus s) {
     return "Unknown";
 }
 
-/* Write the per-file report. Returns 0 on success, -1 on failure. */
+/* Write the report. Returns -1 on failure. */
 static int generate_report(ThreadTask *task) {
     FILE *out = fopen(task->reportFile, "w");
     if (out == NULL) {
@@ -195,9 +186,7 @@ static int generate_report(ThreadTask *task) {
     return 0;
 }
 
-/* ====================================================================
- * Thread entry point
- * ================================================================== */
+/* ---- Thread function ---- */
 
 static void *process_file(void *arg) {
     ThreadTask *task = arg;
@@ -205,8 +194,7 @@ static void *process_file(void *arg) {
     printf("[Thread %d] Processing %s ...\n", task->threadNum, task->inputFile);
     task->status = analyze_file(task);
 
-    /* A report is written for every file, including failed ones, so the
-     * failure reason is recorded on disk. */
+    /* Write a report even if the file failed */
     if (generate_report(task) != 0 &&
         (task->status == STATUS_COMPLETED || task->status == STATUS_NO_MATCH))
         task->status = STATUS_REPORT_ERROR;
@@ -227,11 +215,9 @@ static void *process_file(void *arg) {
     return NULL;
 }
 
-/* ====================================================================
- * Setup and summary (main thread)
- * ================================================================== */
+/* ---- Setup and summary ---- */
 
-/* Build "<dir>/<basename-without-extension>_report.txt" next to the input. */
+/* Make the report name, e.g. file_report.txt */
 static void build_report_path(const char *input, int threadNum, int disambiguate,
                               char *out, size_t size) {
     const char *slash = strrchr(input, '/');
@@ -246,7 +232,7 @@ static void build_report_path(const char *input, int threadNum, int disambiguate
         snprintf(out, size, "%.*s%.*s_report.txt", dirLen, input, stemLen, base);
 }
 
-/* Allocate and initialise one task per input file. */
+/* Create one task per file */
 static ThreadTask *init_thread_args(int fileCount, char **files, const char *keyword) {
     ThreadTask *tasks = calloc((size_t)fileCount, sizeof *tasks);
     if (tasks == NULL) return NULL;
@@ -258,7 +244,7 @@ static ThreadTask *init_thread_args(int fileCount, char **files, const char *key
         tasks[i].status = STATUS_PENDING;
         build_report_path(files[i], i + 1, 0, tasks[i].reportFile, REPORT_PATH_LEN);
     }
-    /* Two inputs with the same name would overwrite each other's report. */
+    /* Avoid two files using the same report name */
     for (int i = 0; i < fileCount; i++)
         for (int j = 0; j < i; j++)
             if (strcmp(tasks[i].reportFile, tasks[j].reportFile) == 0) {
@@ -332,7 +318,7 @@ int main(int argc, char *argv[]) {
         printf("[Main] Created thread %d for %s\n", i + 1, tasks[i].inputFile);
     }
 
-    /* Wait for every successfully created thread. */
+    /* Wait for all threads */
     for (int i = 0; i < fileCount; i++) {
         if (!tasks[i].created) continue;
         int rc = pthread_join(tasks[i].tid, NULL);

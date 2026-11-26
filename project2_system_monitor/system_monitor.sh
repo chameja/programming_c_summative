@@ -1,31 +1,28 @@
 #!/usr/bin/env bash
 #
-# Linux System Health and Resource Monitoring Manager
-# ---------------------------------------------------
-# Interactive menu-driven tool that monitors CPU, memory, disk, processes
-# and uptime, generates timestamped health reports and keeps an activity log.
+# Linux System Health Monitor
+# Checks CPU, memory, disk and processes, makes reports and keeps a log.
 #
 # Usage: ./system_monitor.sh
-#   Environment overrides:
-#     MONITOR_LOG   path of the activity log (default: ./logs/activity.log)
+# Set MONITOR_LOG to change the log file (default: ./logs/activity.log)
 #
 
 # ------------------------------------------------------------------
-# Configuration and defaults
+# Settings
 # ------------------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG_FILE="${MONITOR_LOG:-$SCRIPT_DIR/logs/activity.log}"
 
-CPU_THRESHOLD=80     # percent; user can change from the CPU menu
-MEM_THRESHOLD=80     # percent; user can change from the memory menu
-DISK_THRESHOLD=90    # percent; user can change from the disk menu
+CPU_THRESHOLD=80     # default CPU warning %
+MEM_THRESHOLD=80     # default memory warning %
+DISK_THRESHOLD=90    # default disk warning %
 
-# Process names that must never be terminated by this tool.
+# Processes that must never be killed
 PROTECTED_NAMES=(systemd init kthreadd sshd dbus-daemon dbus-broker Xorg Xwayland
                  gnome-shell systemd-journald systemd-logind systemd-udevd
                  NetworkManager polkitd login gdm sddm lightdm)
 
-# Colours (disabled when output is not a terminal)
+# Colours (off when not in a terminal)
 if [[ -t 1 ]]; then
     RED=$'\e[31m'; GREEN=$'\e[32m'; YELLOW=$'\e[33m'; BOLD=$'\e[1m'; RESET=$'\e[0m'
 else
@@ -33,23 +30,22 @@ else
 fi
 
 # ------------------------------------------------------------------
-# Helper functions
+# Helpers
 # ------------------------------------------------------------------
 
-# Append a timestamped entry to the activity log.
-# $1 = level (INFO/WARNING/ERROR), $2 = message
+# Write to the log. $1 = level, $2 = message
 log_action() {
     local level="$1" message="$2"
     printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$level" "$message" >> "$LOG_FILE" 2>/dev/null
 }
 
-# Print helpers that also write to the log where relevant.
+# Print messages (errors and warnings are logged)
 print_error()   { echo "${RED}ERROR:${RESET} $1" >&2; log_action "ERROR" "$1"; }
 print_warning() { echo "${YELLOW}WARNING:${RESET} $1"; log_action "WARNING" "$1"; }
 print_ok()      { echo "${GREEN}$1${RESET}"; }
 print_header()  { echo; echo "${BOLD}===== $1 =====${RESET}"; }
 
-# Make sure the log directory/file can be written; fall back to /tmp if not.
+# Create the log file, or use /tmp if not possible
 init_log() {
     local dir
     dir="$(dirname "$LOG_FILE")"
@@ -60,7 +56,7 @@ init_log() {
     fi
 }
 
-# Return 0 if a command exists, otherwise report it and return 1.
+# Check that a command exists
 require_cmd() {
     if ! command -v "$1" >/dev/null 2>&1; then
         print_error "Required command '$1' is not available on this system."
@@ -69,26 +65,25 @@ require_cmd() {
     return 0
 }
 
-# Wait for the user before returning to the menu.
+# Wait for Enter
 pause() {
     echo
     read -r -p "Press Enter to return to the menu..." _
 }
 
-# Ask yes/no; returns 0 only for y/yes.
+# Ask yes/no
 confirm() {
     local answer
     read -r -p "$1 [y/N]: " answer
     [[ "${answer,,}" == "y" || "${answer,,}" == "yes" ]]
 }
 
-# Validate that $1 is an integer between 1 and 100.
+# Check $1 is a number from 1 to 100
 is_valid_percentage() {
     [[ "$1" =~ ^[0-9]+$ ]] && (( 10#$1 >= 1 && 10#$1 <= 100 ))
 }
 
-# Prompt for a threshold. Keeps the current value on empty input.
-# $1 = label, $2 = current value. Prints the chosen value on stdout.
+# Ask for a threshold. Enter keeps the current value.
 read_threshold() {
     local label="$1" current="$2" value
     while true; do
@@ -104,10 +99,10 @@ read_threshold() {
 }
 
 # ------------------------------------------------------------------
-# Data collection functions (used by both screens and reports)
+# Data collection
 # ------------------------------------------------------------------
 
-# Overall CPU usage (%) measured over one second from /proc/stat.
+# CPU usage % over 1 second
 get_cpu_usage() {
     local user1 nice1 sys1 idle1 iow1 irq1 sirq1 steal1
     local user2 nice2 sys2 idle2 iow2 irq2 sirq2 steal2
@@ -125,7 +120,7 @@ get_cpu_usage() {
     echo $(( (100 * (total - idle)) / total ))
 }
 
-# Memory figures in MB from /proc/meminfo: "total used available percent".
+# Memory in MB: total used available percent
 get_memory_stats() {
     if [[ ! -r /proc/meminfo ]]; then
         return 1
@@ -136,7 +131,7 @@ get_memory_stats() {
                printf "%d %d %d %d\n", t/1024, u/1024, a/1024, (u*100)/t }' /proc/meminfo
 }
 
-# Human-readable uptime.
+# Uptime
 get_uptime() {
     if uptime -p >/dev/null 2>&1; then
         uptime -p
@@ -147,7 +142,7 @@ get_uptime() {
     fi
 }
 
-# Operating system name.
+# OS name
 get_os_name() {
     if [[ -r /etc/os-release ]]; then
         # shellcheck disable=SC1091
@@ -157,9 +152,7 @@ get_os_name() {
     fi
 }
 
-# Print the header plus the top N processes sorted by a ps field, hiding
-# the ps command used to collect the data. $1=N $2=sort field $3=columns
-# (the last column must be comm).
+# Show the top N processes. $1=N $2=sort field $3=columns
 top_processes() {
     local count="$1" sort_key="$2" columns="$3"
     ps -eo "$columns" --sort="-$sort_key" 2>/dev/null |
@@ -167,7 +160,7 @@ top_processes() {
 }
 
 # ------------------------------------------------------------------
-# Menu option 1: system information
+# 1. System information
 # ------------------------------------------------------------------
 show_system_info() {
     print_header "SYSTEM INFORMATION"
@@ -182,7 +175,7 @@ show_system_info() {
 }
 
 # ------------------------------------------------------------------
-# Menu option 2: CPU utilisation
+# 2. CPU
 # ------------------------------------------------------------------
 monitor_cpu() {
     print_header "CPU UTILIZATION"
@@ -210,8 +203,7 @@ monitor_cpu() {
     echo "${BOLD}Top 10 processes by CPU usage:${RESET}"
     top_processes 10 %cpu pid,user,%cpu,%mem,comm
 
-    # Individual processes above the threshold (excluding the short-lived
-    # ps command itself, whose lifetime average is always inflated)
+    # Processes above the threshold (ignoring ps itself)
     local hogs
     hogs=$(ps -eo pid=,%cpu=,comm= --sort=-%cpu | awk -v t="$CPU_THRESHOLD" '$2+0 >= t && $3 != "ps"')
     if [[ -n "$hogs" ]]; then
@@ -224,7 +216,7 @@ monitor_cpu() {
 }
 
 # ------------------------------------------------------------------
-# Menu option 3: memory utilisation
+# 3. Memory
 # ------------------------------------------------------------------
 monitor_memory() {
     print_header "MEMORY UTILIZATION"
@@ -262,14 +254,14 @@ monitor_memory() {
 }
 
 # ------------------------------------------------------------------
-# Menu option 4: disk utilisation
+# 4. Disk
 # ------------------------------------------------------------------
 monitor_disk() {
     print_header "DISK UTILIZATION"
     require_cmd df || return
     DISK_THRESHOLD=$(read_threshold "disk" "$DISK_THRESHOLD")
 
-    # Ignore pseudo filesystems that are always "full" or meaningless.
+    # Skip virtual filesystems
     local excludes=(-x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs)
     df -hP "${excludes[@]}" 2>/dev/null || df -hP
 
@@ -289,7 +281,7 @@ monitor_disk() {
 }
 
 # ------------------------------------------------------------------
-# Menu option 5: view and search processes
+# 5. View and search processes
 # ------------------------------------------------------------------
 view_processes() {
     print_header "RUNNING PROCESSES"
@@ -308,7 +300,7 @@ view_processes() {
     search_process "$query"
 }
 
-# Search by numeric PID or by (partial, case-insensitive) name.
+# Search by PID or name
 search_process() {
     local query="$1" result
     if [[ "$query" =~ ^[0-9]+$ ]]; then
@@ -318,7 +310,7 @@ search_process() {
             return 1
         fi
     else
-        # Header plus every process whose command name matches the query.
+        # Match by name (ignores case)
         result=$(ps -eo pid,user,%cpu,%mem,stat,etime,comm | awk -v q="${query,,}" 'NR==1 || index(tolower($7), q)')
         if [[ $(wc -l <<< "$result") -lt 2 ]]; then
             print_error "No process found matching name '$query'."
@@ -330,10 +322,10 @@ search_process() {
 }
 
 # ------------------------------------------------------------------
-# Menu option 6: terminate a process
+# 6. Terminate a process
 # ------------------------------------------------------------------
 
-# Return 0 if the PID must not be terminated, printing the reason.
+# Return 0 if the process is protected
 is_protected_process() {
     local pid="$1" name="$2" owner="$3" p
     if (( pid <= 2 )); then
@@ -389,7 +381,7 @@ terminate_process() {
         return
     fi
 
-    # Try a graceful SIGTERM first, escalate to SIGKILL only if confirmed.
+    # Try SIGTERM first, SIGKILL only if confirmed
     if ! kill -TERM "$pid" 2>/dev/null; then
         print_error "Failed to send SIGTERM to PID $pid (insufficient permissions or process ended)."
         return
@@ -412,14 +404,14 @@ terminate_process() {
 }
 
 # ------------------------------------------------------------------
-# Menu option 7: generate a health report
+# 7. Health report
 # ------------------------------------------------------------------
 generate_report() {
     print_header "GENERATE SYSTEM HEALTH REPORT"
     local dir
     read -r -p "Directory to save the report in [default: $SCRIPT_DIR/reports]: " dir
     dir="${dir:-$SCRIPT_DIR/reports}"
-    dir="${dir/#\~/$HOME}"     # expand a leading ~
+    dir="${dir/#\~/$HOME}"     # expand ~
 
     if [[ ! -d "$dir" ]]; then
         if confirm "Directory '$dir' does not exist. Create it?"; then
@@ -496,7 +488,7 @@ generate_report() {
 }
 
 # ------------------------------------------------------------------
-# Menu options 8 and 9: activity log
+# 8 and 9. Activity log
 # ------------------------------------------------------------------
 view_log() {
     print_header "ACTIVITY HISTORY"

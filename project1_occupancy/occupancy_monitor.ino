@@ -1,76 +1,57 @@
 /*
- * Smart Occupancy Monitoring and Access Control System
- * ----------------------------------------------------
- * Platform : Arduino Uno (Tinkercad simulation)
+ * Smart Occupancy Monitor (Arduino Uno / Tinkercad)
  *
- * Two push buttons simulate people entering and leaving a facility.
- * A 16x2 LCD shows current occupancy and remaining capacity, a green LED
- * means "space available" and a red LED means "facility full".
+ * Entry and exit buttons change the count of people inside.
+ * The LCD shows the count and free spaces.
+ * Green LED = space available, red LED = full.
  *
- * Concepts demonstrated:
- *   - struct OccupancyRecord / struct Button  : structures
- *   - OccupancyRecord *facility               : pointer to a heap record
- *   - malloc() / free()                       : dynamic memory
- *   - millis()                                : non-blocking debounce + LCD refresh
- *   - Serial Monitor                          : events, statistics, errors
- *
- * Wiring (see README.md for the full table):
- *   LCD RS=12 E=11 D4=5 D5=4 D6=3 D7=2, RW->GND, V0->potentiometer wiper
- *   Entry button -> pin 7 (10k pull-down to GND, other leg to 5V)
- *   Exit  button -> pin 8 (10k pull-down to GND, other leg to 5V)
- *   Green LED    -> pin 9  via 220 ohm resistor
- *   Red LED      -> pin 10 via 220 ohm resistor
+ * Wiring: see README.md
  */
 
 #include <LiquidCrystal.h>
 #include <stdlib.h>
 
-/* ---------------- Configuration ---------------- */
-#define MAX_CAPACITY        5      /* maximum people allowed inside        */
+/* Settings */
+#define MAX_CAPACITY        5      /* max people inside */
 #define ENTRY_BUTTON_PIN    7
 #define EXIT_BUTTON_PIN     8
 #define GREEN_LED_PIN       9
 #define RED_LED_PIN         10
-#define DEBOUNCE_MS         50UL   /* stable time required for a press     */
-#define LCD_REFRESH_MS      500UL  /* periodic LCD refresh interval        */
-#define STATS_INTERVAL_MS   10000UL/* periodic Serial statistics interval  */
+#define DEBOUNCE_MS         50UL   /* button debounce time */
+#define LCD_REFRESH_MS      500UL  /* how often the LCD redraws */
+#define STATS_INTERVAL_MS   10000UL /* how often stats are printed */
 
-/* ---------------- Data structures ---------------- */
-
-/* All occupancy information for the facility. */
+/* Occupancy data */
 typedef struct {
-  int maxCapacity;               /* fixed upper limit                     */
-  int currentCount;              /* people currently inside               */
-  unsigned long totalEntries;    /* successful entries since start        */
-  unsigned long totalExits;      /* successful exits since start          */
-  unsigned long rejectedEntries; /* entry attempts while full             */
-  unsigned long rejectedExits;   /* exit attempts while empty             */
+  int maxCapacity;
+  int currentCount;              /* people inside now */
+  unsigned long totalEntries;
+  unsigned long totalExits;
+  unsigned long rejectedEntries; /* entry tried while full */
+  unsigned long rejectedExits;   /* exit tried while empty */
 } OccupancyRecord;
 
-/* State needed to debounce one push button without delay(). */
+/* Debounce state for one button */
 typedef struct {
   uint8_t pin;
-  int stableState;               /* last debounced state                  */
-  int lastReading;               /* last raw reading                      */
-  unsigned long lastChangeTime;  /* millis() when raw reading changed     */
+  int stableState;
+  int lastReading;
+  unsigned long lastChangeTime;
 } Button;
 
-/* Result codes for entry/exit operations. */
+/* Result of an entry or exit */
 typedef enum { OP_OK, OP_FULL, OP_EMPTY } OpResult;
 
-/* ---------------- Globals ---------------- */
+/* Globals */
 LiquidCrystal lcd(12, 11, 5, 4, 3, 2);
-OccupancyRecord *facility = NULL;      /* allocated in setup() */
+OccupancyRecord *facility = NULL;      /* set in setup() */
 Button entryButton = { ENTRY_BUTTON_PIN, LOW, LOW, 0 };
 Button exitButton  = { EXIT_BUTTON_PIN,  LOW, LOW, 0 };
 unsigned long lastLcdUpdate = 0;
 unsigned long lastStatsPrint = 0;
-bool lcdDirty = true;                  /* force a redraw when data changes */
+bool lcdDirty = true;                  /* redraw LCD now */
 
-/* ---------------- Occupancy record management ---------------- */
-
-/* Allocate and initialise an occupancy record on the heap.
- * Returns NULL if the allocation fails. */
+/* Create the record with malloc(). Returns NULL on failure. */
 OccupancyRecord *createOccupancyRecord(int maxCapacity) {
   OccupancyRecord *rec = (OccupancyRecord *)malloc(sizeof(OccupancyRecord));
   if (rec == NULL) {
@@ -85,7 +66,7 @@ OccupancyRecord *createOccupancyRecord(int maxCapacity) {
   return rec;
 }
 
-/* Release the record and clear the caller's pointer. */
+/* Free the record. */
 void destroyOccupancyRecord(OccupancyRecord **rec) {
   if (rec != NULL && *rec != NULL) {
     free(*rec);
@@ -93,7 +74,7 @@ void destroyOccupancyRecord(OccupancyRecord **rec) {
   }
 }
 
-/* Remaining places before the facility is full. */
+/* Free spaces left */
 int remainingCapacity(const OccupancyRecord *rec) {
   return rec->maxCapacity - rec->currentCount;
 }
@@ -102,7 +83,7 @@ bool isFull(const OccupancyRecord *rec) {
   return rec->currentCount >= rec->maxCapacity;
 }
 
-/* Register one person entering. Rejected if the facility is full. */
+/* Add one person. Fails if full. */
 OpResult registerEntry(OccupancyRecord *rec) {
   if (isFull(rec)) {
     rec->rejectedEntries++;
@@ -113,7 +94,7 @@ OpResult registerEntry(OccupancyRecord *rec) {
   return OP_OK;
 }
 
-/* Register one person leaving. Rejected if nobody is inside. */
+/* Remove one person. Fails if empty. */
 OpResult registerExit(OccupancyRecord *rec) {
   if (rec->currentCount <= 0) {
     rec->rejectedExits++;
@@ -124,15 +105,12 @@ OpResult registerExit(OccupancyRecord *rec) {
   return OP_OK;
 }
 
-/* ---------------- Input handling ---------------- */
-
-/* Non-blocking debounce. Returns true exactly once per stable press
- * (LOW -> HIGH transition with external pull-down resistors). */
+/* Returns true once per press. Uses millis(), not delay(). */
 bool buttonPressed(Button *btn, unsigned long now) {
   int reading = digitalRead(btn->pin);
 
   if (reading != btn->lastReading) {
-    btn->lastChangeTime = now;       /* input is bouncing, restart timer */
+    btn->lastChangeTime = now;       /* still bouncing */
     btn->lastReading = reading;
   }
 
@@ -145,16 +123,14 @@ bool buttonPressed(Button *btn, unsigned long now) {
   return false;
 }
 
-/* ---------------- Output handling ---------------- */
-
-/* Green when space is available, red when full. */
+/* Green if space, red if full */
 void updateStatusLeds(const OccupancyRecord *rec) {
   bool full = isFull(rec);
   digitalWrite(GREEN_LED_PIN, full ? LOW : HIGH);
   digitalWrite(RED_LED_PIN,   full ? HIGH : LOW);
 }
 
-/* Redraw the LCD with occupancy and remaining capacity. */
+/* Show count and free spaces on the LCD */
 void updateLcd(const OccupancyRecord *rec) {
   char line[17];
 
@@ -171,7 +147,7 @@ void updateLcd(const OccupancyRecord *rec) {
   lcd.print(line);
 }
 
-/* Print a one-line status after every event. */
+/* Print current status */
 void printStatus(const OccupancyRecord *rec) {
   Serial.print(F("  Occupancy: "));
   Serial.print(rec->currentCount);
@@ -181,7 +157,7 @@ void printStatus(const OccupancyRecord *rec) {
   Serial.println(remainingCapacity(rec));
 }
 
-/* Print accumulated statistics. */
+/* Print totals */
 void printStatistics(const OccupancyRecord *rec) {
   Serial.println(F("------ OCCUPANCY STATISTICS ------"));
   Serial.print(F("Current occupancy : ")); Serial.println(rec->currentCount);
@@ -193,7 +169,7 @@ void printStatistics(const OccupancyRecord *rec) {
   Serial.println(F("----------------------------------"));
 }
 
-/* React to an entry press: update the record and report the outcome. */
+/* Handle the entry button */
 void handleEntry(OccupancyRecord *rec) {
   if (registerEntry(rec) == OP_OK) {
     Serial.println(F("[ENTRY] Person entered."));
@@ -207,7 +183,7 @@ void handleEntry(OccupancyRecord *rec) {
   lcdDirty = true;
 }
 
-/* React to an exit press: update the record and report the outcome. */
+/* Handle the exit button */
 void handleExit(OccupancyRecord *rec) {
   if (registerExit(rec) == OP_OK) {
     Serial.println(F("[EXIT] Person left."));
@@ -218,17 +194,17 @@ void handleExit(OccupancyRecord *rec) {
   lcdDirty = true;
 }
 
-/* Show a fatal error and stop: used if malloc() fails. */
+/* Stop the program if malloc() fails */
 void haltWithError(const __FlashStringHelper *msg) {
   Serial.println(msg);
   lcd.clear();
   lcd.print(F("MEMORY ERROR"));
   digitalWrite(GREEN_LED_PIN, LOW);
   digitalWrite(RED_LED_PIN, HIGH);
-  while (true) { /* nothing safe to do without the record */ }
+  while (true) { }
 }
 
-/* ---------------- Arduino entry points ---------------- */
+/* Arduino setup and loop */
 
 void setup() {
   Serial.begin(9600);
@@ -263,20 +239,19 @@ void loop() {
 
   updateStatusLeds(facility);
 
-  /* Periodic, non-blocking LCD refresh. */
+  /* Refresh the LCD */
   if (lcdDirty || (now - lastLcdUpdate) >= LCD_REFRESH_MS) {
     updateLcd(facility);
     lastLcdUpdate = now;
     lcdDirty = false;
   }
 
-  /* Periodic statistics on the Serial Monitor. */
+  /* Print stats */
   if ((now - lastStatsPrint) >= STATS_INTERVAL_MS) {
     printStatistics(facility);
     lastStatsPrint = now;
   }
 }
 
-/* An Arduino sketch never returns from loop(), so the record lives for the
- * whole program. destroyOccupancyRecord() is provided to show the correct
- * release pattern and would be called on any shutdown/reset path. */
+/* loop() never ends, so the record is never freed.
+ * destroyOccupancyRecord() shows how it would be freed. */
